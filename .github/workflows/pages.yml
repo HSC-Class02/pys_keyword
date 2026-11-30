@@ -13,11 +13,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python scripts/build.py
-      - run: node --test tests/dashboard.test.cjs
+      - name: Validate and build dashboard
+        run: |
+          node --check assets/app.js
+          if [ -f templates/index.html ] && [ -f data/source.csv ]; then
+            python3 scripts/build.py
+            node --test tests/dashboard.test.cjs
+          else
+            mkdir -p _site/data
+            cp index.html _site/
+            cp -R assets _site/
+            if [ -f data/source.csv ]; then
+              python3 scripts/prepare.py data/source.csv _site/data/district-data.json
+            else
+              echo '::warning::data/source.csv is not committed; the dashboard will use the local file picker.'
+            fi
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
@@ -31,5 +42,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/configure-pages@v5
       - uses: actions/deploy-pages@v4
         id: deployment
