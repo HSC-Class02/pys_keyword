@@ -7,11 +7,12 @@
 1. `data/source.csv`에 다중 헤더 원본을 둡니다. 이 파일이 없는 GitHub 체크아웃이라면 프로젝트 ZIP의 `data/source.csv`를 복사합니다.
 2. 저장소 루트에서 `python scripts/build.py`를 실행합니다(Python 3.10 이상, 추가 패키지 없음).
 3. `_site/index.html`을 브라우저에서 엽니다. 차트에는 Chart.js CDN 연결이 필요하며, 연결되지 않아도 표·필터·브리핑을 사용할 수 있습니다.
-4. 자동 검증: `node --test tests/dashboard.test.cjs` (Node.js 20 이상 권장).
+4. 자동 검증: `node --test tests/dashboard.test.cjs tests/upload.test.cjs` (Node.js 20 이상 권장).
 
 ## 데이터 업데이트와 배포
 
 - UTF-8 또는 CP949로 저장된 3단 헤더(연도 → 질환 → 지표) CSV를 `data/source.csv`에 덮어씁니다. 연속 5개 이상 연도, 두 질환, 각 5개 지표를 유지합니다. 분석 화면은 최신 5개 연속 연도를 표시합니다.
+- `data/source.csv`가 아직 저장소에 없으면 배포본에서 로컬 CSV 선택 기능을 제공합니다. 선택한 원본은 브라우저 내에서 처리되며 서버로 업로드되지 않습니다. 기본 데이터가 있는 배포본을 만들려면 `data/source.csv`를 커밋하세요.
 - 빌드 과정에서 `data/district-data.json`과 `_site/`가 갱신됩니다. JSON은 5개 지표를 헤더 순서대로 배열에 보존하며 소계를 포함합니다. 배포는 `_site/`의 HTML과 공개용 분석 JSON만 사용합니다.
 - 최초 1회 권한이 있는 관리자가 **Settings → Pages → Build and deployment → Source → GitHub Actions**를 선택합니다. 이후 `main`에 커밋하면 빌드와 테스트 후 자동 배포됩니다. 최초 실행 또는 재실행은 **Actions → Build and deploy health dashboard → Run workflow**에서도 할 수 있습니다.
 - 공개 저장소에 업로드하기 전 원자료의 공개·재배포 허용 범위를 확인하세요. 분석 JSON과 HTML에도 집계값이 포함됩니다.
