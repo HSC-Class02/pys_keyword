@@ -1,4 +1,4 @@
-"""Compose the shared dashboard template before building either Pages edition."""
+"""Compose province comparison and nursing plans before building the static site."""
 from pathlib import Path
 import re
 
@@ -16,6 +16,17 @@ if 'id="province-comparison"' not in text:
     marker = '<div id="dashboard" hidden>'
     if text.count(marker) != 1:
         raise ValueError('Cannot find unique dashboard container')
-    section = (path.parent / 'province-comparison.html').read_text(encoding='utf-8')
-    text = text.replace(marker, marker + '\n' + section)
-    path.write_text(text, encoding='utf-8')
+    text = text.replace(marker, marker + '\n' + (path.parent/'province-comparison.html').read_text(encoding='utf-8'))
+if 'id="care-references"' not in text:
+    marker = '<div id="brief-content"></div>'
+    if text.count(marker) != 1:
+        raise ValueError('Cannot find nursing panel')
+    text = text.replace(marker, marker + '<p class="muted" id="care-references">교육 참고: <a href="https://cdc.gov/high-blood-pressure/measure/">CDC 가정혈압 측정</a> · <a href="https://www.cdc.gov/diabetes-toolkit/php/become-provider/dsmes-national-standards.html">CDC 당뇨병 자기관리 교육</a> · <a href="https://diabetesjournals.org/care/article/49/Supplement_1/S261/163919/12-Retinopathy-Neuropathy-and-Foot-Care-Standards">미국당뇨병학회 발 관리</a></p>')
+path.write_text(text, encoding='utf-8')
+app = ROOT/'assets/app.js'
+js = app.read_text(encoding='utf-8')
+start = re.search(r'(?m)^(?:const (?:limitations|contextNote)=|// Inserted by scripts/compose.py)', js)
+end = js.find("if (typeof module !== 'undefined') module.exports=")
+if not start or end <= start.start():
+    raise ValueError('Cannot find original nursing brief boundaries')
+app.write_text(js[:start.start()] + (app.parent/'nursing.js').read_text(encoding='utf-8') + '\n' + js[end:], encoding='utf-8')
