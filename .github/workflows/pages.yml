@@ -1,0 +1,38 @@
+name: Deploy chronic care dashboard
+on:
+  push:
+    branches: [main]
+    paths: [index.html, 'assets/**', 'data/**', 'scripts/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p _site/data
+          cp index.html _site/
+          if [ -d assets ]; then cp -R assets _site/; fi
+          if [ -f data/source.csv ]; then
+            python3 scripts/prepare.py data/source.csv _site/data/district-data.json
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
