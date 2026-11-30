@@ -19,6 +19,7 @@ jobs:
       - name: Build static dashboard
         run: |
           node --check assets/app.js
+          python scripts/compose.py
           if [ -f data/source.csv ]; then
             python scripts/build.py
             node --test tests/dashboard.test.cjs tests/upload.test.cjs

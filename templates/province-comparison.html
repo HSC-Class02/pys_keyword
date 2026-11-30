@@ -1,0 +1,40 @@
+<section class="section" id="province-comparison" aria-labelledby="province-title">
+<p class="eyebrow">01 / 시·도 비교</p><h2 id="province-title">서울·경기·강원 진료 추이</h2>
+<article class="card"><p class="muted">원본의 시·도 소계 기준입니다. 서울특별시·경기도·강원특별자치도를 비교하며, 인천은 아래 시·군·구 상세에서 볼 수 있습니다.</p>
+<div class="filters"><div><label for="macro-disease">비교 질환</label><select id="macro-disease"><option value="h">고혈압</option><option value="d">당뇨병</option></select></div><div><label for="macro-metric">그래프 지표</label><select id="macro-metric"><option value="count">진료 인원 (명)</option><option value="rate">전년 대비 증감률 (%)</option></select></div></div>
+<p class="muted" id="macro-summary" role="status" style="margin-top:12px"></p>
+<div class="chart-box" id="macro-plot"><canvas id="macro-chart" role="img" aria-label="세 시·도 추이. 정확한 수치는 아래 표 참조."></canvas></div>
+<div class="scroll" tabindex="0" role="region" aria-label="시·도별 진료 인원 및 증감률 표"><table><caption class="sr">서울·경기·강원의 연도별 진료 인원과 전년 대비 증감률</caption><thead><tr><th scope="col">연도</th><th scope="col">서울 (명)</th><th scope="col">서울 증감률</th><th scope="col">경기 (명)</th><th scope="col">경기 증감률</th><th scope="col">강원 (명)</th><th scope="col">강원 증감률</th></tr></thead><tbody id="macro-rows"></tbody></table></div></article></section>
+<script>
+(() => {
+  const names=['서울','경기','강원'], colors=['#1751D0','#E2661E','#0E9E8F'];
+  function values(regions,key,years){return names.map(name=>{
+    const r=regions.find(r=>r.subtotal&&r.province===name);
+    return years.map((_,i)=>r?.data[key]?.[i]?.[0]??null);
+  });}
+  function rate(s,i){return i&&Number.isFinite(s[i])&&Number.isFinite(s[i-1])&&s[i-1]>0?(s[i]-s[i-1])/s[i-1]*100:null;}
+  if(typeof module!=='undefined')module.exports={values,rate};
+  if(typeof document==='undefined')return;
+  const $=id=>document.getElementById(id), source=()=> $('dataset').textContent;
+  const nf=new Intl.NumberFormat('ko-KR'), pf=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2,minimumFractionDigits:2,signDisplay:'exceptZero'});
+  const fmt=v=>v===null?'자료 없음':nf.format(v), pct=v=>pf.format(v)+'%';
+  let plot;
+  function render(){
+    const data=JSON.parse(source()||'null'); if(!data)return;
+    const {years,regions}=data, key=$('macro-disease').value, isRate=$('macro-metric').value==='rate';
+    const series=values(regions,key,years), last=years.length-1;
+    $('macro-summary').textContent=`${years[last]}년 ${key==='h'?'고혈압':'당뇨병'} 진료 인원: `+names.map((name,j)=>`${name} ${series[j][last]===null?'자료 없음':fmt(series[j][last])+'명'}`).join(' · ');
+    $('macro-rows').replaceChildren(...years.map((year,i)=>{
+      const tr=document.createElement('tr'); const th=document.createElement('th');th.scope='row';th.textContent=year;tr.append(th);
+      for(const s of series){const v=rate(s,i);for(const text of [fmt(s[i]),!i?'비교 기준 없음':s[i-1]===0?'산출 불가 (전년 0명)':v===null?'자료 없음':pct(v)]){const td=document.createElement('td');td.textContent=text;tr.append(td);}}
+      return tr;
+    }));
+    $('macro-plot').hidden=typeof Chart==='undefined'; if(typeof Chart==='undefined')return;
+    const datasets=series.map((s,j)=>({label:names[j],data:isRate?s.map((_,i)=>rate(s,i)):s,borderColor:colors[j],backgroundColor:colors[j],pointStyle:['circle','rectRot','triangle'][j],borderDash:[[],[5,3],[2,3]][j],borderWidth:2,pointRadius:4,pointHitRadius:9,spanGaps:false}));
+    const options={responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{usePointStyle:true}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${isRate?pct(c.parsed.y):fmt(c.parsed.y)+'명'}`}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,title:{display:true,text:isRate?'%':'명'},ticks:{maxTicksLimit:6},grid:{color:'#E2E6F0'}}}};
+    if(plot){plot.data={labels:years,datasets};plot.options=options;plot.update();}else plot=new Chart($('macro-chart'),{type:'line',data:{labels:years,datasets},options});
+  }
+  function start(){for(const id of ['macro-disease','macro-metric'])$(id).addEventListener('change',render);render();new MutationObserver(render).observe($('dataset'),{childList:true,characterData:true,subtree:true});}
+  document.addEventListener('DOMContentLoaded',start,{once:true});
+})();
+</script>
