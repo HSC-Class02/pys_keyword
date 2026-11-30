@@ -1,26 +1,105 @@
 'use strict';
-const $=id=>document.getElementById(id), D=['고혈압','당뇨병'], colors=['#1751D0','#E2661E'];
-const heading=['시군구별(1)','시군구별(2)'], diagnoses=['고혈압(I10~I15)','당뇨(E10~E14)'], metrics=['진료실인원수(명)','입내원일수(일)','요양급여일수(일)','진료비(천원)','급여비(천원)'];
-const limits='진료 인원은 유병률이 아닙니다. 인구 규모·고령화·의료 접근성·의료 이용 행태가 영향을 줄 수 있습니다. 전국 평균을 비교하거나 개인 고위험군을 판정하지 않습니다.';
-const education=[['자가 혈압 측정·기록','저염식과 식품표시 읽기','규칙적인 신체활동','처방약 복용 지속','건강검진과 합병증 예방'],['의료진 안내에 따른 자가 혈당 측정·기록','식사·운동 관리','저혈당 증상과 대응','발 관리 및 합병증 예방','정기 안과·신장 검진']];
-const n=v=>v===null?'—':v.toLocaleString('ko-KR'), signed=v=>(v>0?'+':'')+n(v), rate=(a,b)=>a===null||b===null||b===0?null:(a-b)/b*100, pct=v=>v===null?'—':(Number(v.toFixed(1))>0?'+':'')+Number(v.toFixed(1)).toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
-const label=r=>r[0]+' '+(r[1]==='소계'?'(시도 소계)':r[1]), kind=r=>r[1]==='소계'?'시도':r[1].includes(' ')?'시의 구':r[1].slice(-1);
-const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
-let x, latestText='', fileVersion=0;
-const charts={};
-function csvRows(text){const rows=[];let row=[],v='',q=false;const field=()=>{row.push(v.trim());v='';};const line=()=>{field();if(row.some(Boolean))rows.push(row);row=[];};for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(q&&text[i+1]==='"'){v+='"';i++;}else q=!q;}else if(!q&&c===',')field();else if(!q&&(c==='\r'||c==='\n')){if(c==='\r'&&text[i+1]==='\n')i++;line();}else v+=c;}if(q)throw Error('닫히지 않은 인용부호');line();return rows;}
-function parseCsv(text){const rows=csvRows(text.replace(/^\uFEFF/,''));if(rows.length<4||!rows.every(r=>r.length===rows[0].length)||!rows.slice(0,3).every(r=>heading.every((v,i)=>r[i]===v)))throw Error('연도·질환·지표의 3단 헤더를 확인하세요.');const map=new Map(),ys=new Set();for(let i=2;i<rows[0].length;i++){const y=rows[0][i], k=[y,rows[1][i],rows[2][i].replace(/\s/g,'')].join('|');if(!/^20\d{2}$/.test(y)||map.has(k))throw Error('중복된 열 또는 잘못된 연도');map.set(k,i);ys.add(+y);}const years=[...ys].sort((a,b)=>a-b),order=years.flatMap(y=>diagnoses.flatMap(d=>metrics.map(m=>map.get([y,d,m].join('|')))));if(order.length!==map.size||order.includes(undefined))throw Error('두 질환의 다섯 지표가 모두 필요합니다.');return {version:1,years,regions:rows.slice(3).map(r=>[r[0],r[1],order.map(i=>{const s=r[i];if(s==='-'||!s)return null;if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(s))throw Error('잘못된 수치: '+s);return +s.replaceAll(',','');})])};}
-function valid(data){if(data?.version!==1||!Array.isArray(data.years)||!data.years.length||data.years.some((v,i)=>!Number.isInteger(v)||v<2000||v>2099||(i>0&&v<=data.years[i-1]))||!Array.isArray(data.regions)||!data.regions.length)throw Error('분석 파일 형식이 맞지 않습니다.');const seen=new Set();for(const r of data.regions){if(!Array.isArray(r)||r.length!==3||r.slice(0,2).some(v=>typeof v!=='string'||!v.trim())||!Array.isArray(r[2])||r[2].length!==data.years.length*10||r[2].some(v=>v!==null&&(!Number.isSafeInteger(v)||v<0)))throw Error('지역 행 또는 수치가 잘못되었습니다.');const k=JSON.stringify(r.slice(0,2));if(seen.has(k))throw Error('중복 지역: '+label(r));seen.add(k);}return data;}
-function start(data,name){x=valid(data);const {years,regions}=x;$('region').replaceChildren(...regions.map((r,i)=>new Option(label(r),i)));$('region').selectedIndex=Math.max(0,regions.findIndex(r=>r[1]!=='소계'));$('period').textContent=`${years[0]}–${years.at(-1)}년 · ${regions.filter(r=>r[1]!=='소계').length}개 시·군·구 행`;$('status').textContent=name+' · 누락은 0이 아닙니다.';$('board').hidden=false;render(true);}
-function column(r,d,m=0){return x.years.map((_,i)=>r[2][i*10+d*5+m]);}
-function table(id,title,keys,rows){const t=$(id), c=el('caption',title), h=el('thead',''), b=el('tbody',''), tr=h.insertRow();for(const v of keys){const th=el('th',v);th.scope='col';tr.append(th);}for(const row of rows){const tr=b.insertRow();row.forEach((v,i)=>{const c=el(i?'td':'th',v);if(!i)c.scope='row';tr.append(c);});}t.replaceChildren(c,h,b);}
-function plot(id,unit,series){if(!window.Chart){$('chart-note').hidden=false;return;}const datasets=series.map(([label,data,i])=>({label,data,borderColor:colors[i],backgroundColor:colors[i],borderWidth:2,pointRadius:3,pointHitRadius:10,borderDash:i?[5,4]:[],spanGaps:false}));if(charts[id]){const c=charts[id];c.data.labels=x.years;c.data.datasets=datasets;c.options.plugins.legend.display=series.length>1;c.update('none');return;}charts[id]=new Chart($(id),{type:'line',data:{labels:x.years,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:series.length>1},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${n(c.parsed.y)} ${unit}`}}},scales:{x:{grid:{display:false},ticks:{color:'#505A74'}},y:{beginAtZero:true,title:{display:true,text:unit},grid:{color:'#E2E6F0'},ticks:{color:'#505A74',maxTicksLimit:6}}}}});}
-function render(reset){const {regions,years}=x, i=+$('region').value,d=+$('disease').value,r=regions[i];if(reset)$('peer').replaceChildren(new Option('지역을 선택하세요',''),...regions.flatMap((p,j)=>j!==i&&kind(p)===kind(r)?[new Option(label(p),j)]:[]));const peer=$('peer').value===''?null:regions[+$('peer').value], [p,a,t,c,g]=metrics.map((_,m)=>column(r,d,m));const j=years.length-1, prev=k=>k>0&&years[k]===years[k-1]+1, yo=p.map((v,k)=>prev(k)?rate(v,p[k-1]):null);const show=k=>!prev(k)?'전년도 미수록':p[k-1]===0?'전년도 0명':yo[k]===null?'자료 없음':pct(yo[k]);const net=j?rate(p[j],p[0]):null;$('kpis').replaceChildren(...[[`${years[j]}년 진료 인원`,p[j]===null?'자료 없음':n(p[j])+'명'],['최근 수록 연도 전년 대비',show(j)],[`${years[0]}→${years[j]}년 변화`,net===null?'비교 불가':pct(net)]].map(([k,v])=>{const e=el('article','');e.className='card';e.append(el('small',k),el('strong',v));return e;}));
-plot('patients','명',[[D[d],p,0]]);plot('costs','천원',[['진료비',c,0],['급여비',g,1]]);plot('both','명',D.map((s,k)=>[s,column(r,k),k]));plot('peers','명',[[label(r),p,0],...(peer?[[label(peer),column(peer,d),1]]:[])]);
-const peerValues=peer?column(peer,d):null, p0=column(r,0), p1=column(r,1);table('annual',label(r)+' · '+D[d],['연도','진료 인원 (명)','전년 대비','입내원 (일)','요양급여 (일)','진료비 (천원)','급여비 (천원)'],years.map((y,k)=>[y+'년',n(p[k]),show(k),n(a[k]),n(t[k]),n(c[k]),n(g[k])]));table('comparison','질환별·지역별 진료 인원',['연도','고혈압 (명)','당뇨병 (명)',...(peer?[label(peer)+' '+D[d]+' (명)']:[])],years.map((y,k)=>[y+'년',n(p0[k]),n(p1[k]),...(peerValues?[n(peerValues[k])]:[])]));
-const max=yo.map((v,k)=>[v,k]).filter(([v])=>v!==null).sort((a,b)=>Math.abs(b[0])-Math.abs(a[0]))[0], missing=years.filter((_,k)=>p[k]===null);const stat=[`${years[j]}년 진료 인원 ${p[j]===null?'원자료 값 없음':n(p[j])+'명'}, 전년 대비 ${show(j)}.`,...(net!==null?[`기간 양 끝 비교 ${signed(p[j]-p[0])}명 (${pct(net)}).`]:[]),...(max?[`비교 가능한 구간 중 절대 증감률이 가장 큰 구간: ${years[max[1]-1]}→${years[max[1]]}년 ${pct(max[0])}.`]:[]),...(missing.length?[`누락 연도: ${missing.join(', ')}년. 값이나 증감률을 추정하지 않습니다.`]:[]),...(r[1].startsWith('부천시')?['부천시와 산하 구는 보고 단위가 달라 하나의 계열로 잇지 않습니다.']:[])].join(' ');
-const direction=yo[j]===null?'기존 교육은 유지하고 자료 누락 및 집계 단위를 먼저 확인합니다.':yo[j]>0?'교육 대기와 참여 수요를 점검하고, 필요하면 측정 실습 및 추후 상담 기회를 늘립니다.':yo[j]<0?'진료 감소를 건강 개선으로 보지 않습니다. 진료·교육 참여 장벽을 점검하고 재접근 안내를 유지합니다.':'기존 교육을 유지하고 최신 수치로 재점검합니다.';
-const title=label(r)+' · '+D[d]+' 간호 중재 제안', items=[['통계 해석',stat],['예방 교육',direction+' 교육 주제: '+education[d].join(' · ')+'.'],['지역사회 간호 관리','보건소·의료기관 연계 경로를 확인하고 참여율, 이수율, 추후 연락 완료율을 점검합니다.'],['주민 프로그램',d?'일차의료기관 연계 당뇨 자기관리 교실: 혈당 기록, 저혈당 대응과 발 관리, 검진 안내.':'복지관 연계 혈압 기록 교실: 혈압 측정 실습, 저염식 교육, 기록표와 추후 상담.'],['해석 한계',limits]];$('briefing').replaceChildren(el('h3',title),...items.map(([k,v])=>{const e=el('p','');e.append(el('strong',k+' — '),document.createTextNode(v));return e;}));latestText=[title,`${years[0]}–${years[j]}년 | 제공된 시군구 진료현황 CSV`,...items.map(([k,v])=>`\n[${k}]\n${v}`),'\n일반적인 예방 교육 기획 참고용 · 개인 진단 또는 치료 지시가 아닙니다.'].join('\n');}
-$('region').addEventListener('change',()=>render(true));$('disease').addEventListener('change',()=>render(false));$('peer').addEventListener('change',()=>render(false));$('print').addEventListener('click',()=>window.print());$('save').addEventListener('click',()=>{const u=URL.createObjectURL(new Blob(['\uFEFF',latestText],{type:'text/plain;charset=utf-8'})), a=el('a','');a.href=u;a.download='지역-간호중재-브리핑.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);});
-$('file').addEventListener('change',async()=>{const f=$('file').files[0];if(!f)return;const v=++fileVersion;try{const b=await f.arrayBuffer();let s;try{s=new TextDecoder('utf-8',{fatal:true}).decode(b);}catch{s=new TextDecoder('euc-kr',{fatal:true}).decode(b);}if(v===fileVersion)start(f.name.toLowerCase().endsWith('.json')?JSON.parse(s):parseCsv(s),'이 브라우저에서만 연 파일: '+f.name);}catch(e){if(v===fileVersion)$('status').textContent='파일을 읽지 못했습니다: '+e.message;}});
-(async()=>{try{const res=await fetch('data/district-data.json');if(!res.ok)throw Error(String(res.status));const data=await res.json();if(!fileVersion)start(data,'배포에 포함된 데이터');}catch{if(!fileVersion){$('period').textContent='분석 파일을 선택하세요';$('status').textContent='기본 데이터가 제공되지 않았습니다. 원본 CSV나 변환된 JSON을 열면 이 브라우저에서만 처리됩니다.';}}})();
+const disease = {h:{name:'고혈압',code:'I10–I15',color:'#1751D0'}, d:{name:'당뇨병',code:'E10–E14',color:'#E2661E'}};
+const nf = new Intl.NumberFormat('ko-KR');
+const valid = Number.isFinite;
+const fmt = v => valid(v) ? nf.format(v) : '자료 없음';
+const pct = v => (v>0?'+':'') + v.toFixed(2) + '%';
+const signed = v => (v>0?'+':'') + nf.format(v);
+const label = r => `${r.province} ${r.district}`;
+function delta(series,i) {
+  if (i===0) return {rate:null, text:'비교 기준 없음'};
+  const a=series[i-1], b=series[i];
+  if (!valid(a)||!valid(b)) return {rate:null, text:'자료 없음'};
+  if (a===0) return {rate:null, text:'산출 불가 (전년 0명)'};
+  const rate=(b-a)/a*100;
+  return {rate, text:pct(rate)};
+}
+function scan(series) {
+  const observed=series.map((v,i)=>valid(v)?i:-1).filter(i=>i!==-1);
+  const changes=series.map((_,i)=>({...delta(series,i),i})).filter(x=>x.rate!==null);
+  const peak=changes.reduce((best,x)=>!best||Math.abs(x.rate)>Math.abs(best.rate)?x:best,null);
+  return {observed,first:observed[0],last:observed.at(-1),peak, gaps:series.length-observed.length};
+}
+const limitations='진료 인원은 유병률이 아닙니다. 인구 규모, 고령화, 의료 접근성 및 의료 이용 행태의 영향을 받을 수 있습니다. 전국 평균은 제공하지 않으며, 집계 자료로 개인의 위험도·진단·치료를 판단하지 않습니다.';
+function briefFor(region,key,years) {
+  const s=region.data[key].map(row=>row[0]);
+  const {first,last,peak,gaps,observed}=scan(s);
+  const latest=years.length-1, change=delta(s,latest);
+  const trend=observed.length ? [`최근 확인 가능한 ${years[last]}년 진료 인원: ${fmt(s[last])}명.`] : ['해당 지역의 진료 인원 자료가 없습니다.'];
+  if (observed.length>1) trend.push(`${years[first]}~${years[last]}년 관측값: ${fmt(s[first])}명 → ${fmt(s[last])}명 (${signed(s[last]-s[first])}명).`);
+  if (change.rate!==null) trend.push(`${years[latest]}년 전년 대비 ${change.text}.`);
+  if (peak) trend.push(`절대 증감률이 가장 큰 해는 ${years[peak.i]}년(${peak.text})입니다.`);
+  if (gaps) trend.push(`${years.filter((_,i)=>!valid(s[i])).join('·')}년은 자료 없음입니다. 다른 행으로 대체하거나 결측을 0으로 해석하지 않습니다.`);
+  const priority=change.rate===null ? '최근 두 해 비교가 어려워 자료 범위와 행정구역 기준 확인을 우선합니다. 기존 교육은 유지합니다.' : change.rate>0 ? '최근 진료 인원이 늘었습니다. 교육 대기·이용과 재방문 현황을 확인한 뒤 교육 회차 또는 접근 경로 확대를 검토합니다.' : '최근 진료 인원은 늘지 않았습니다. 이를 질환 감소로 해석하지 말고, 기존 교육을 유지하며 검진·교육 접근 장벽을 점검합니다.';
+  const edu=key==='h' ? ['정기적인 혈압 측정, 가정 혈압 측정 자세 및 기록법 교육.', '저염 식생활과 꾸준한 신체활동 교육.', '처방약 복용을 지속하고 정기 검진 및 합병증 예방 상담을 받도록 지원.'] : ['의료진과 상의한 혈당 자가 측정·기록, 식사 및 운동 관리 교육.', '저혈당 증상 인지와 의료진과 미리 정한 대처 계획 안내.', '발 관찰·관리와 정기적인 안과·신장 검사 상담 안내.'];
+  const program=key==='h' ? '보건소·복지관의 혈압 측정 실습과 저염 식생활 교실을 연계합니다. 교육 참여 수, 측정법 숙지 및 상담 연계율을 추적합니다.' : '보건소 혈당 기록·식사 교육과 발 관리 실습을 운영합니다. 참여 수, 저혈당 대처 이해도 및 합병증 검진 상담 연계율을 추적합니다.';
+  return {title:`${label(region)} · ${disease[key].name} 간호 중재 브리핑`, blocks:[['진료 지표 해석',trend],['사업 우선순위',[priority]],['예방 교육 및 관리',edu],['주민 프로그램 제안',[program]],['해석 시 유의사항',[limitations]]]};
+}
+if (typeof module !== 'undefined') module.exports={delta,scan,briefFor};
+if (typeof document !== 'undefined') {
+  const $=id=>document.getElementById(id);
+  const el=(tag,text,cls)=>{const n=document.createElement(tag); if(text!==undefined)n.textContent=text; if(cls)n.className=cls; return n;};
+  function option(text,value){const n=el('option',text); n.value=value; return n;}
+  function row(year,values){const tr=el('tr'); const th=el('th',String(year)); th.scope='row'; tr.append(th,...values.map(v=>el('td',v))); return tr;}
+  function card(name,value){const n=el('div',undefined,'card kpi'); n.append(el('span',name),el('strong',value)); return n;}
+  const charts={};
+  const series=(name,values,color,i)=>({label:name,data:values,borderColor:color,backgroundColor:color,borderWidth:2,borderDash:i?[5,3]:[],pointStyle:i?'rectRot':'circle',pointRadius:3,pointHitRadius:10,spanGaps:false});
+  const crosshair={id:'crosshair',afterDatasetsDraw(chart){const active=chart.tooltip?.getActiveElements();if(!active?.length)return;const x=active[0].element.x, {ctx,chartArea:{top,bottom}}=chart;ctx.save();ctx.strokeStyle='#CDD3E0';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();ctx.restore();}};
+  function chart(id,years,datasets,unit) {
+    if(typeof Chart==='undefined') return;
+    if(charts[id]){charts[id].data={labels:years,datasets};charts[id].update();return;}
+    charts[id]=new Chart($(id),{type:'line',data:{labels:years,datasets},plugins:[crosshair],options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#1E2433',usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.y)} ${unit}`}}},scales:{y:{beginAtZero:true,title:{display:true,text:unit,color:'#505A74'},grid:{color:'#E2E6F0'},ticks:{maxTicksLimit:6,color:'#505A74',callback:v=>nf.format(v)}},x:{grid:{display:false},ticks:{color:'#505A74'}}}}});
+  }
+  function download(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function init() {
+    const raw=$('dataset').textContent;
+    const {years,regions,allYears}=JSON.parse(raw);
+    const districts=regions.filter(r=>!r.subtotal);
+    const provinces=[...new Set(districts.map(r=>r.province))];
+    const byIndex=new Map(districts.map((r,i)=>[String(i),r]));
+    const province=$('province'), district=$('district'), peer=$('peer'), choice=$('disease');
+    const period=`${years[0]}–${years.at(-1)}년`;
+    $('period').textContent=`${period} · ${years.length}개년`;
+    $('coverage').textContent=`원자료 ${allYears[0]}–${allYears.at(-1)}년, 분석 ${period}. ${districts.length}개 시·군·구 명칭 행(연도별 집계 단위가 다른 행 포함). 시·도 소계 ${regions.length-districts.length}개는 JSON에 보존하고 시·군·구 비교에서 제외했습니다.`;
+    provinces.forEach(p=>province.append(option(p,p)));
+    let currentBrief;
+    function districtOptions(){district.replaceChildren(...[...byIndex].filter(([,r])=>r.province===province.value).map(([i,r])=>option(r.district,i)));}
+    function peerOptions(){
+      const old=peer.value; peer.replaceChildren(option('비교 지역 없음',''));
+      for(const p of provinces){const g=el('optgroup');g.label=p; for(const [i,r] of byIndex) if(r.province===p&&i!==district.value)g.append(option(r.district,i));peer.append(g);}
+      peer.value=old!==district.value&&byIndex.has(old)?old:'';
+    }
+    function render() {
+      const r=byIndex.get(district.value), key=choice.value, d=disease[key], data=r.data[key];
+      const people=data.map(v=>v[0]), n=years.length-1, {first,last,observed}=scan(people);
+      $('trendtitle').textContent=`${label(r)} · ${d.name}`;
+      $('selection-note').textContent=`${period} · 진료 인원은 유병률이 아닙니다. 자료 없는 ${years.length-observed.length}개 연도는 보간하지 않습니다.`;
+      $('kpis').replaceChildren(card(`${years[n]}년 진료 인원`,valid(people[n])?`${fmt(people[n])}명`:'자료 없음'),card(`${years[n]}년 전년 대비`,delta(people,n).text),card(observed.length>1?`${years[first]}→${years[last]}년 관측값 차이`:'관측값 차이',observed.length>1?`${signed(people[last]-people[first])}명`:'비교 기준 없음'));
+      $('table-caption').textContent=`${label(r)} ${d.name} 연도별 진료 통계`;
+      $('annual-rows').replaceChildren(...years.map((y,i)=>row(y,[fmt(people[i]),delta(people,i).text,...data[i].slice(1).map(fmt)])));
+      $('chart-status').hidden=typeof Chart!=='undefined';
+      for(const box of document.querySelectorAll('.chart-box')) box.hidden=typeof Chart==='undefined';
+      chart('patients',years,['h','d'].map((k,i)=>series(disease[k].name,r.data[k].map(v=>v[0]),disease[k].color,i)),'명');
+      chart('costs',years,[series('진료비',data.map(v=>v[3]),'#1751D0',0),series('급여비',data.map(v=>v[4]),'#E2661E',1)],'천 원');
+      const b=byIndex.get(peer.value); $('peer-content').hidden=!b;
+      if(b){
+        const other=b.data[key].map(v=>v[0]), common=years.filter((_,i)=>valid(people[i])&&valid(other[i]));
+        $('compare-note').textContent=`${d.name} · 공통 관측 연도: ${common.length?common.join('·')+'년':'없음'}. 인구를 보정하지 않은 절대 진료 인원이며 지역별 위험도를 뜻하지 않습니다.`;
+        for(const [id,text] of [['region-a',`${label(r)} (명)`],['region-b',`${label(b)} (명)`],['rate-a',`${label(r)} 전년 대비`],['rate-b',`${label(b)} 전년 대비`]]) $(id).textContent=text;
+        $('peer-rows').replaceChildren(...years.map((y,i)=>row(y,[fmt(people[i]),fmt(other[i]),delta(people,i).text,delta(other,i).text])));
+        chart('regions',years,[series(label(r),people,'#1751D0',0),series(label(b),other,'#E2661E',1)],'명');
+      }else{$('compare-note').textContent='위에서 비교 지역을 선택하면 같은 질환의 연도별 인원과 증감률을 비교합니다.';}
+      currentBrief=briefFor(r,key,years);
+      $('brief-title').textContent=currentBrief.title;
+      $('brief-content').replaceChildren(...currentBrief.blocks.flatMap(([title,items])=>{const body=el(items.length===1?'p':'ul',items.length===1?items[0]:undefined); if(items.length>1)body.append(...items.map(s=>el('li',s))); return [el('h4',title),body];}));
+    }
+    province.addEventListener('change',()=>{districtOptions();peerOptions();render();});
+    district.addEventListener('change',()=>{peerOptions();render();});
+    for(const select of [peer,choice])select.addEventListener('change',render);
+    $('save').addEventListener('click',()=>download(`${currentBrief.title}\n기간: ${period}\n\n`+currentBrief.blocks.map(([t,v])=>`${t}\n${v.map(x=>'- '+x).join('\n')}`).join('\n\n')+'\n','지역건강-간호브리핑.txt','text/plain;charset=utf-8'));
+    $('print').addEventListener('click',()=>window.print());
+    $('data-download').addEventListener('click',event=>{event.preventDefault();download(raw,'district-data.json','application/json;charset=utf-8');});
+    districtOptions();peerOptions();$('dashboard').hidden=false;render();$('status').hidden=true;
+  }
+  try{init();}catch(e){$('dashboard').hidden=true;$('status').textContent='대시보드를 시작하지 못했습니다. 배포 파일에 분석 JSON이 포함되어 있는지 확인해 주세요.';console.error(e);}
+}
