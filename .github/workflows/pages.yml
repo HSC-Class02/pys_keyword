@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Validate and build dashboard
         run: |
           node --check assets/app.js
@@ -21,8 +23,9 @@ jobs:
             node --test tests/dashboard.test.cjs
           else
             mkdir -p _site/data
-            cp index.html _site/
-            cp -R assets _site/
+            # The picker-only landing page and its original assets share a stable interface.
+            git archive deb491e056b25fe4c7442edbd8a303708e7326c9 index.html assets | tar -x -C _site
+            node --check _site/assets/app.js
             if [ -f data/source.csv ]; then
               python3 scripts/prepare.py data/source.csv _site/data/district-data.json
             else
