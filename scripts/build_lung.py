@@ -1,4 +1,4 @@
-import argparse,csv,json
+import argparse,csv,json,re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 YEARS=list(range(2019,2024))
@@ -24,6 +24,11 @@ def parse(path, original=False):
         for a in AGES:
             assert by['계',a][j][0]==sum(by[s,a][j][0] for s in SEX[1:])
     assert [by[s,'계'][-1] for s in SEX]==[[32953,64.4],[21846,85.8],[11107,43.3]]
+    ref={(s,a):v[YEARS.index(2023)] for (s,a),v in by.items()}
+    for s,a,rate in [('계','80-84',335.0),('남자','80-84',606.2),('여자','85+',165.5)]:
+        assert ref[s,a][1]==rate==max(ref[s,g][1] for g in AGES[1:-1] if ref[s,g][1] is not None)
+    assert ref['계','65-69'][0]==5695==max(ref['계',g][0] for g in AGES[1:-1])
+    assert ref['계','60-64'][1]==104.5 and ref['계','70-74'][1]==253.4
     return {'years':YEARS,'series':{s:[[a,*by[s,a]] for a in AGES] for s in SEX}}
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--original',type=Path);args=p.parse_args()
@@ -36,6 +41,9 @@ if __name__=='__main__':
     template=(ROOT/'index.html').read_text(encoding='utf-8')
     assert template.count('__LUNG_DATA__')==1 and template.count('</style>')==1
     layout=(ROOT/'assets/lung-chart-layout.css').read_text(encoding='utf-8')
+    evidence=(ROOT/'templates/lung-evidence.html').read_text(encoding='utf-8').strip()
+    template,n=re.subn(r'<section id="evidence">.*?</section>',lambda _:evidence,template,flags=re.S)
+    assert n==1, 'Expected exactly one evidence section in index.html'
     html=template.replace('</style>',layout+'\n</style>',1).replace('__LUNG_DATA__',j)
     (out/'index.html').write_text(html,encoding='utf-8')
-    print('Verified 60 rows, 300 year-sex-age observations, sums and 2023 control totals.')
+    print('Verified 300 records and age/sex highlights used in the evidence section.')
