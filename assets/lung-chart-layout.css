@@ -1,0 +1,5 @@
+/* Keep 18 age labels legible; narrow screens scroll the plots, not the page. */
+.charts{grid-template-columns:minmax(0,1fr)}
+.charts figure{min-width:0}
+.plot{min-width:710px}
+.plot[hidden]{display:none}

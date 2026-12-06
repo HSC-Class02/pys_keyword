@@ -1,4 +1,4 @@
-import argparse,csv,json,re
+import argparse,csv,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 YEARS=list(range(2019,2024))
@@ -14,11 +14,11 @@ def parse(path, original=False):
     else:
         assert rows[0]==['sex','age']+[f'{y}_{k}' for y in YEARS for k in ('cases','rate')]
         rows=rows[1:]
-    assert len(rows)==60
-    assert len({tuple(r[:2]) for r in rows})==60
-    by={(s,a):[[(int(n.replace(',',''))),None if p=='-' else float(p)] for n,p in zip(v[::2],v[1::2])] for s,a,*v in rows if len(v)==10}
+    assert len(rows)==60 and all(len(r)==12 for r in rows)
+    assert {tuple(r[:2]) for r in rows}=={(s,a) for s in SEX for a in AGES}
+    by={(s,a):[[int(n.replace(',','')),None if p=='-' else float(p)] for n,p in zip(v[::2],v[1::2])] for s,a,*v in rows}
     assert all(n>=0 and (p is None or 0<=p<=100000) for r in by.values() for n,p in r)
-    for j in range(5):
+    for j in range(len(YEARS)):
         for s in SEX:
             assert by[s,'계'][j][0]==sum(by[s,a][j][0] for a in AGES[1:])
         for a in AGES:
@@ -34,6 +34,8 @@ if __name__=='__main__':
     (out/'data/lung-source.csv').write_bytes(src.read_bytes())
     (out/'data/lung_cancer_age_sex.json').write_text(j+'\n',encoding='utf-8')
     template=(ROOT/'index.html').read_text(encoding='utf-8')
-    assert template.count('__LUNG_DATA__')==1
-    (out/'index.html').write_text(template.replace('__LUNG_DATA__',j),encoding='utf-8')
+    assert template.count('__LUNG_DATA__')==1 and template.count('</style>')==1
+    layout=(ROOT/'assets/lung-chart-layout.css').read_text(encoding='utf-8')
+    html=template.replace('</style>',layout+'\n</style>',1).replace('__LUNG_DATA__',j)
+    (out/'index.html').write_text(html,encoding='utf-8')
     print('Verified 60 rows, 300 year-sex-age observations, sums and 2023 control totals.')
