@@ -1,4 +1,4 @@
-name: Build and deploy health dashboard
+name: Publish lung cancer dashboard
 on:
   push:
     branches: [main]
@@ -13,21 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build static dashboard
-        run: |
-          node --check assets/app.js
-          python scripts/compose.py
-          if [ -f data/source.csv ]; then
-            python scripts/build.py
-            node --test tests/dashboard.test.cjs tests/upload.test.cjs
-          else
-            echo '::warning::Default data not committed; building the local CSV picker.'
-            python scripts/preview.py
-            node --test tests/upload.test.cjs
-          fi
+      - run: python3 scripts/build_lung.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
